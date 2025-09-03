@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <title>ファイルアップロード</title>
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css"
+    />
+  </head>
+  <body class="container py-4">
+    <h1>ファイルアップロード</h1>
+    <form id="uploadForm">
+      <input type="file" name="file" required />
+      <button type="submit" class="btn btn-primary">アップロード</button>
+    </form>
+    <hr />
+    <h2>アップロード履歴</h2>
+    <ul id="history"></ul>
+    <script src="https://cdn.jsdelivr.net/npm/react@18/umd/react.development.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/react-dom@18/umd/react-dom.development.js"></script>
+    <script>
+      // sessionStorageに履歴保存
+      function addHistory(item) {
+        const history = JSON.parse(
+          sessionStorage.getItem('uploadHistory') || '[]'
+        )
+        history.unshift(item)
+        sessionStorage.setItem('uploadHistory', JSON.stringify(history))
+        renderHistory()
+      }
+      function renderHistory() {
+        const history = JSON.parse(
+          sessionStorage.getItem('uploadHistory') || '[]'
+        )
+        const ul = document.getElementById('history')
+        ul.innerHTML = ''
+        history.forEach((h) => {
+          const li = document.createElement('li')
+          li.textContent = `${h.filename} (${h.time})`
+          ul.appendChild(li)
+        })
+      }
+      document.getElementById('uploadForm').onsubmit = async (e) => {
+        e.preventDefault()
+        const form = e.target
+        const fd = new FormData(form)
+        const res = await fetch('/api/upload', { method: 'POST', body: fd })
+        const json = await res.json()
+        if (json.ok) {
+          addHistory({ filename: json.info.filename, time: json.info.time })
+          form.reset()
+        }
+      }
+      renderHistory()
+    </script>
+  </body>
+</html>

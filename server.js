@@ -159,6 +159,18 @@ const server = http.createServer(async (req, res) => {
     serveFile(res, filePath, type)
     return
   }
+  // Show usage for non-browser (curl etc)
+  if (
+    req.method === 'GET' &&
+    req.headers['user-agent'] &&
+    req.headers['user-agent'].toLowerCase().includes('curl')
+  ) {
+    res.writeHead(200, { 'Content-Type': 'text/plain' })
+    res.end(
+      `kami-hiko-ki: Minimal file uploader CLI\n\nUsage:\n  curl -F file=@yourfile http://localhost:${PORT}/api/upload\n  # Change upload dir: curl -X POST -H "Content-Type: application/json" -d '{"dir":"uploads"}' http://localhost:${PORT}/api/setdir\n  # Change max upload size: curl -X POST -H "Content-Type: application/json" -d '{"maxSize":10}' http://localhost:${PORT}/api/setmaxsize\n  # Get access log: curl http://localhost:${PORT}/api/accesslog\n\nSee README.md for details.`
+    )
+    return
+  }
   res.writeHead(404)
   res.end('Not found')
 })

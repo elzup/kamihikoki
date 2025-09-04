@@ -1,6 +1,6 @@
 {
   "name": "kamihikoki",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Minimum file uploader webapp & server CLI",
   "bin": {
     "kamihikoki": "./server.js"

@@ -63,6 +63,7 @@ const server = http.createServer(async (req, res) => {
         const { dir } = JSON.parse(body)
         const newDir = path.resolve(dir)
         if (!fs.existsSync(newDir)) fs.mkdirSync(newDir)
+        console.log(`[setdir] 保存ディレクトリ変更: ${newDir}`)
         res.writeHead(200, { 'Content-Type': 'application/json' })
         res.end(JSON.stringify({ ok: true, dir: newDir }))
       } catch {
@@ -128,4 +129,5 @@ const PORT = process.env.PORT || 3000
 server.listen(PORT, () => {
   console.log(`Server running: http://localhost:${PORT}`)
   console.log(`Upload dir: ${uploadDirAbs}`)
+  console.log(`Admin: http://localhost:${PORT}/admin.html`)
 })

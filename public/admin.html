@@ -42,6 +42,7 @@
           body: JSON.stringify({ dir }),
         })
         alert('保存ディレクトリを変更しました')
+        updateOpenFolderLink()
       }
       fetchLog()
       setInterval(fetchLog, 5000)

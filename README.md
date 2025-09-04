@@ -1,4 +1,4 @@
-# kami-hiko-ki
+# kamihikoki
 
 A minimum file uploader webapp and server CLI for temporary file sharing.
 

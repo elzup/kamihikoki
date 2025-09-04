@@ -1,63 +1,131 @@
-// ミニマムな Node.js ファイルサーバー
-const express = require('express')
-const multer = require('multer')
-const cors = require('cors')
-const path = require('path')
+// npm依存なし・ミニマム・モダンなNode.jsサーバー
+const http = require('http')
 const fs = require('fs')
-const yargs = require('yargs')
+const path = require('path')
+const url = require('url')
 
-const argv = yargs.option('dir', {
-  alias: 'd',
-  type: 'string',
-  default: 'uploads',
-  describe: '保存ディレクトリ',
-}).argv
-
-const UPLOAD_DIR = path.resolve(argv.dir)
-if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR)
-
-const app = express()
-const upload = multer({ dest: UPLOAD_DIR })
+const UPLOAD_DIR = process.argv[2] || 'uploads'
+const uploadDirAbs = path.resolve(UPLOAD_DIR)
+if (!fs.existsSync(uploadDirAbs)) fs.mkdirSync(uploadDirAbs)
 let accessLog = []
 
-// CORS: admin画面のみlocalhost許可
-app.use('/admin', cors({ origin: 'http://localhost:3000' }))
+const serveFile = (res, filePath, contentType) => {
+  fs.readFile(filePath, (err, data) => {
+    if (err) {
+      res.writeHead(404)
+      res.end('Not found')
+    } else {
+      res.writeHead(200, { 'Content-Type': contentType })
+      res.end(data)
+    }
+  })
+}
 
-// 静的ファイル
-app.use(express.static(path.join(__dirname, 'public')))
+const parseMultipart = (req, boundary) =>
+  new Promise((resolve) => {
+    let data = ''
+    req.on('data', (chunk) => (data += chunk))
+    req.on('end', () => {
+      const parts = data.split('--' + boundary)
+      for (const part of parts) {
+        if (part.includes('filename="')) {
+          const match = part.match(/filename="([^"]+)"/)
+          const filename = match ? match[1] : 'file'
+          const body = part.split('\r\n\r\n')[1]
+          const fileData = body ? body.split('\r\n--')[0] : ''
+          resolve({ filename, buffer: Buffer.from(fileData, 'binary') })
+          return
+        }
+      }
+      resolve(null)
+    })
+  })
 
-// ファイルアップロード
-app.post('/api/upload', upload.single('file'), (req, res) => {
-  const info = {
-    filename: req.file.originalname,
-    path: req.file.path,
-    time: new Date().toISOString(),
-    ip: req.ip,
+const server = http.createServer(async (req, res) => {
+  const parsedUrl = url.parse(req.url, true)
+  // CORS: admin画面のみlocalhost許可
+  if (parsedUrl.pathname === '/api/accesslog') {
+    if (
+      req.headers.origin &&
+      req.headers.origin.startsWith('http://localhost')
+    ) {
+      res.setHeader('Access-Control-Allow-Origin', req.headers.origin)
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify(accessLog))
+    return
   }
-  accessLog.push(info)
-  res.json({ ok: true, info })
-})
-
-// アクセス履歴取得（admin用）
-app.get('/api/accesslog', (req, res) => {
-  res.json(accessLog)
-})
-
-// 保存ディレクトリ変更（admin用）
-app.post('/api/setdir', express.json(), (req, res) => {
-  const dir = req.body.dir
-  if (dir) {
-    const newDir = path.resolve(dir)
-    if (!fs.existsSync(newDir)) fs.mkdirSync(newDir)
-    upload.dest = newDir
-    res.json({ ok: true, dir: newDir })
-  } else {
-    res.status(400).json({ ok: false })
+  if (parsedUrl.pathname === '/api/setdir' && req.method === 'POST') {
+    let body = ''
+    req.on('data', (chunk) => (body += chunk))
+    req.on('end', () => {
+      try {
+        const { dir } = JSON.parse(body)
+        const newDir = path.resolve(dir)
+        if (!fs.existsSync(newDir)) fs.mkdirSync(newDir)
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ ok: true, dir: newDir }))
+      } catch {
+        res.writeHead(400)
+        res.end()
+      }
+    })
+    return
   }
+  if (parsedUrl.pathname === '/api/upload' && req.method === 'POST') {
+    const contentType = req.headers['content-type'] || ''
+    const boundary = contentType.split('boundary=')[1]
+    if (!boundary) {
+      res.writeHead(400)
+      res.end('No boundary')
+      return
+    }
+    const file = await parseMultipart(req, boundary)
+    if (file) {
+      const savePath = path.join(uploadDirAbs, file.filename)
+      fs.writeFileSync(savePath, file.buffer)
+      const info = {
+        filename: file.filename,
+        path: savePath,
+        time: new Date().toISOString(),
+        ip: req.socket.remoteAddress,
+      }
+      accessLog.push(info)
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ ok: true, info }))
+    } else {
+      res.writeHead(400)
+      res.end('No file')
+    }
+    return
+  }
+  // 静的ファイル
+  if (parsedUrl.pathname === '/' || parsedUrl.pathname === '/upload.html') {
+    serveFile(res, path.join(__dirname, 'public', 'upload.html'), 'text/html')
+    return
+  }
+  if (parsedUrl.pathname === '/admin.html') {
+    serveFile(res, path.join(__dirname, 'public', 'admin.html'), 'text/html')
+    return
+  }
+  if (parsedUrl.pathname.startsWith('/public/')) {
+    const filePath = path.join(__dirname, parsedUrl.pathname)
+    const ext = path.extname(filePath)
+    const type =
+      ext === '.css'
+        ? 'text/css'
+        : ext === '.js'
+        ? 'application/javascript'
+        : 'text/plain'
+    serveFile(res, filePath, type)
+    return
+  }
+  res.writeHead(404)
+  res.end('Not found')
 })
 
 const PORT = process.env.PORT || 3000
-app.listen(PORT, () => {
+server.listen(PORT, () => {
   console.log(`Server running: http://localhost:${PORT}`)
-  console.log(`Upload dir: ${UPLOAD_DIR}`)
+  console.log(`Upload dir: ${uploadDirAbs}`)
 })

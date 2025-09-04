@@ -1,0 +1,17 @@
+{
+  "name": "kamihikoki",
+  "version": "1.0.0",
+  "description": "Minimum file uploader webapp & server CLI",
+  "bin": {
+    "kamihikoki": "./server.js"
+  },
+  "keywords": [
+    "file",
+    "upload",
+    "cli",
+    "server",
+    "temporary"
+  ],
+  "author": "elzup",
+  "license": "MIT"
+}

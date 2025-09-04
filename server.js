@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 // kamihikoki: minimum file uploader webapp & server CLI
 const http = require('http')
 const fs = require('fs')

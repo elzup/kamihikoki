@@ -9,6 +9,8 @@ const uploadDirAbs = path.resolve(UPLOAD_DIR)
 if (!fs.existsSync(uploadDirAbs)) fs.mkdirSync(uploadDirAbs)
 let accessLog = []
 
+let MAX_UPLOAD_SIZE = 10 * 1024 * 1024 // 10MB (初期値)
+
 const serveFile = (res, filePath, contentType) => {
   fs.readFile(filePath, (err, data) => {
     if (err) {
@@ -73,6 +75,30 @@ const server = http.createServer(async (req, res) => {
     })
     return
   }
+  if (parsedUrl.pathname === '/api/setmaxsize' && req.method === 'POST') {
+    let body = ''
+    req.on('data', (chunk) => (body += chunk))
+    req.on('end', () => {
+      try {
+        const { maxSize } = JSON.parse(body)
+        if (typeof maxSize === 'number' && maxSize > 0 && maxSize < 1000) {
+          MAX_UPLOAD_SIZE = maxSize * 1024 * 1024
+          console.log(
+            `[setmaxsize] 最大アップロード容量: ${MAX_UPLOAD_SIZE} bytes`
+          )
+          res.writeHead(200, { 'Content-Type': 'application/json' })
+          res.end(JSON.stringify({ ok: true, maxSize: MAX_UPLOAD_SIZE }))
+        } else {
+          res.writeHead(400)
+          res.end()
+        }
+      } catch {
+        res.writeHead(400)
+        res.end()
+      }
+    })
+    return
+  }
   if (parsedUrl.pathname === '/api/upload' && req.method === 'POST') {
     const contentType = req.headers['content-type'] || ''
     const boundary = contentType.split('boundary=')[1]
@@ -81,8 +107,23 @@ const server = http.createServer(async (req, res) => {
       res.end('No boundary')
       return
     }
-    const file = await parseMultipart(req, boundary)
+    let size = 0
+    let file = null
+    req.on('data', (chunk) => {
+      size += chunk.length
+      if (size > MAX_UPLOAD_SIZE) {
+        res.writeHead(413)
+        res.end('File too large')
+        req.destroy()
+      }
+    })
+    file = await parseMultipart(req, boundary)
     if (file) {
+      if (file.buffer.length > MAX_UPLOAD_SIZE) {
+        res.writeHead(413)
+        res.end('File too large')
+        return
+      }
       const savePath = path.join(uploadDirAbs, file.filename)
       fs.writeFileSync(savePath, file.buffer)
       const info = {

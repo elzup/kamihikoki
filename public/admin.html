@@ -16,6 +16,13 @@
       /></label>
       <button type="submit" class="btn btn-secondary">変更</button>
     </form>
+    <form id="sizeForm" class="mb-3">
+      <label
+        >最大アップロード容量(MB):
+        <input type="number" id="sizeInput" value="10" min="1" max="1000" />
+      </label>
+      <button type="submit" class="btn btn-secondary">設定</button>
+    </form>
     <hr />
     <h2>アクセス履歴</h2>
     <ul id="accesslog"></ul>
@@ -42,7 +49,17 @@
           body: JSON.stringify({ dir }),
         })
         alert('保存ディレクトリを変更しました')
-        updateOpenFolderLink()
+        updateOpenFolderLink && updateOpenFolderLink()
+      }
+      document.getElementById('sizeForm').onsubmit = async (e) => {
+        e.preventDefault()
+        const sizeMb = Number(document.getElementById('sizeInput').value)
+        await fetch('/api/setmaxsize', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ maxSize: sizeMb }),
+        })
+        alert('最大アップロード容量を変更しました')
       }
       fetchLog()
       setInterval(fetchLog, 5000)

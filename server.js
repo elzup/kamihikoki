@@ -1,4 +1,4 @@
-// npm依存なし・ミニマム・モダンなNode.jsサーバー
+// kami-hiko-ki: minimum file uploader webapp & server CLI
 const http = require('http')
 const fs = require('fs')
 const path = require('path')
@@ -8,8 +8,7 @@ const UPLOAD_DIR = process.argv[2] || 'uploads'
 const uploadDirAbs = path.resolve(UPLOAD_DIR)
 if (!fs.existsSync(uploadDirAbs)) fs.mkdirSync(uploadDirAbs)
 let accessLog = []
-
-let MAX_UPLOAD_SIZE = 10 * 1024 * 1024 // 10MB (初期値)
+let MAX_UPLOAD_SIZE = 10 * 1024 * 1024 // 10MB (default)
 
 const serveFile = (res, filePath, contentType) => {
   fs.readFile(filePath, (err, data) => {
@@ -45,7 +44,7 @@ const parseMultipart = (req, boundary) =>
 
 const server = http.createServer(async (req, res) => {
   const parsedUrl = url.parse(req.url, true)
-  // CORS: admin画面のみlocalhost許可
+  // CORS: only allow admin UI from localhost
   if (parsedUrl.pathname === '/api/accesslog') {
     if (
       req.headers.origin &&
@@ -65,7 +64,7 @@ const server = http.createServer(async (req, res) => {
         const { dir } = JSON.parse(body)
         const newDir = path.resolve(dir)
         if (!fs.existsSync(newDir)) fs.mkdirSync(newDir)
-        console.log(`[setdir] 保存ディレクトリ変更: ${newDir}`)
+        console.log(`[setdir] Upload directory changed: ${newDir}`)
         res.writeHead(200, { 'Content-Type': 'application/json' })
         res.end(JSON.stringify({ ok: true, dir: newDir }))
       } catch {
@@ -83,9 +82,7 @@ const server = http.createServer(async (req, res) => {
         const { maxSize } = JSON.parse(body)
         if (typeof maxSize === 'number' && maxSize > 0 && maxSize < 1000) {
           MAX_UPLOAD_SIZE = maxSize * 1024 * 1024
-          console.log(
-            `[setmaxsize] 最大アップロード容量: ${MAX_UPLOAD_SIZE} bytes`
-          )
+          console.log(`[setmaxsize] Max upload size: ${MAX_UPLOAD_SIZE} bytes`)
           res.writeHead(200, { 'Content-Type': 'application/json' })
           res.end(JSON.stringify({ ok: true, maxSize: MAX_UPLOAD_SIZE }))
         } else {
@@ -141,7 +138,7 @@ const server = http.createServer(async (req, res) => {
     }
     return
   }
-  // 静的ファイル
+  // Static files
   if (parsedUrl.pathname === '/' || parsedUrl.pathname === '/upload.html') {
     serveFile(res, path.join(__dirname, 'public', 'upload.html'), 'text/html')
     return

@@ -1,37 +1,41 @@
-# Minimal Node.js File Upload Server (No external deps)
+# kami-hiko-ki
+
+A minimum file uploader webapp and server CLI for temporary file sharing.
 
 ## Features
 
-- Node.js 標準モジュールのみ（npm 不要）
-- ファイルアップロード・履歴・保存ディレクトリ変更・管理画面
-- CORS は管理画面のみ localhost 許可
+- Pure Node.js (no external dependencies)
+- File upload, access log, change upload directory, admin web UI
+- CORS: only admin UI is allowed from localhost
+- Maximum upload size can be set from admin UI
+- All logs and messages are in English
 
 ## Usage
 
-### 起動
+### Start
 
 ```sh
-node server.js [保存ディレクトリ名]
-# 例: node server.js uploads
+node server.js [upload-directory]
+# Example: node server.js uploads
 ```
 
-### アクセス
+### Access
 
-- アップロード画面: [http://localhost:3000/upload.html](http://localhost:3000/upload.html)
-- 管理画面: [http://localhost:3000/admin.html](http://localhost:3000/admin.html)
+- Upload UI: [http://localhost:3000/upload.html](http://localhost:3000/upload.html)
+- Admin UI: [http://localhost:3000/admin.html](http://localhost:3000/admin.html)
 
 ### API
 
-- POST `/api/upload` : ファイルアップロード（multipart/form-data）
-- GET `/api/accesslog` : アクセス履歴取得（管理画面用）
-- POST `/api/setdir` : 保存ディレクトリ変更（管理画面用, JSON `{dir: "..."}`）
+- POST `/api/upload` : File upload (multipart/form-data)
+- GET `/api/accesslog` : Get access log (for admin UI)
+- POST `/api/setdir` : Change upload directory (admin UI, JSON `{dir: "..."}`)
+- POST `/api/setmaxsize` : Change max upload size (admin UI, JSON `{maxSize: <MB>}`)
 
-## 備考
+## Notes
 
-- 履歴はメモリ上のみ（サーバー再起動で消えます）
-- アップロード履歴はアップロード画面で sessionStorage に保存
-- 外部アクセスは ngrok などで一時的に許可可能
+- Access log is in-memory only (reset on server restart)
+- Upload history is stored in sessionStorage on upload UI
+- Intended to be used with ngrok for temporary external access
+- Designed for cases where you want to receive files directly from guest PCs without authentication (temporary server)
 
 ---
-
-旧: Python サーバーは `server.py` を参照

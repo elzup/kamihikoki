@@ -2,7 +2,6 @@
 const http = require('http')
 const fs = require('fs')
 const path = require('path')
-const url = require('url')
 
 const UPLOAD_DIR = process.argv[2] || 'uploads'
 const uploadDirAbs = path.resolve(UPLOAD_DIR)
@@ -47,17 +46,29 @@ function addHandle(path, handler) {
   handles[path] = handler
 }
 
-addHandle('/api/accesslog', async (req, res) => {
-  // CORS: only allow admin UI from localhost
-  if (req.headers.origin && req.headers.origin.startsWith('http://localhost')) {
+function isAdminOrigin(req) {
+  return req.headers.origin && req.headers.origin.startsWith('http://localhost')
+}
+function allowAdminCors(req, res) {
+  if (isAdminOrigin(req)) {
     res.setHeader('Access-Control-Allow-Origin', req.headers.origin)
+    return true
+  } else {
+    res.writeHead(403)
+    res.end('Forbidden')
+    return false
   }
+}
+
+addHandle('/api/accesslog', async (req, res) => {
+  if (!allowAdminCors(req, res)) return
   res.writeHead(200, { 'Content-Type': 'application/json' })
   res.end(JSON.stringify(accessLog))
 })
 
 addHandle('/api/setdir', async (req, res) => {
   if (req.method !== 'POST') return notFound(res)
+  if (!allowAdminCors(req, res)) return
   let body = ''
   req.on('data', (chunk) => (body += chunk))
   req.on('end', () => {
@@ -77,6 +88,7 @@ addHandle('/api/setdir', async (req, res) => {
 
 addHandle('/api/setmaxsize', async (req, res) => {
   if (req.method !== 'POST') return notFound(res)
+  if (!allowAdminCors(req, res)) return
   let body = ''
   req.on('data', (chunk) => (body += chunk))
   req.on('end', () => {
@@ -96,6 +108,11 @@ addHandle('/api/setmaxsize', async (req, res) => {
       res.end()
     }
   })
+})
+
+addHandle('/admin', async (req, res) => {
+  if (!allowAdminCors(req, res)) return
+  serveFile(res, path.join(__dirname, 'public', 'admin.html'), 'text/html')
 })
 
 addHandle('/api/upload', async (req, res) => {
@@ -118,27 +135,45 @@ addHandle('/api/upload', async (req, res) => {
     }
   })
   file = await parseMultipart(req, boundary)
-  if (file) {
-    if (file.buffer.length > MAX_UPLOAD_SIZE) {
-      res.writeHead(413)
-      res.end('File too large')
-      return
-    }
-    const savePath = path.join(uploadDirAbs, file.filename)
-    fs.writeFileSync(savePath, file.buffer)
-    const info = {
-      filename: file.filename,
-      path: savePath,
-      time: new Date().toISOString(),
-      ip: req.socket.remoteAddress,
-    }
-    accessLog.push(info)
-    res.writeHead(200, { 'Content-Type': 'application/json' })
-    res.end(JSON.stringify({ ok: true, info }))
-  } else {
+  if (!file) {
     res.writeHead(400)
     res.end('No file')
+    return
   }
+  if (file.buffer.length > MAX_UPLOAD_SIZE) {
+    res.writeHead(413)
+    res.end('File too large')
+    return
+  }
+  const savePath = path.join(uploadDirAbs, file.filename)
+  fs.writeFileSync(savePath, file.buffer)
+  const info = {
+    filename: file.filename,
+    path: savePath,
+    time: new Date().toISOString(),
+    ip: req.socket.remoteAddress,
+  }
+  accessLog.push(info)
+  res.writeHead(200, { 'Content-Type': 'application/json' })
+  res.end(JSON.stringify({ ok: true, info }))
+})
+
+addHandle('/', async (req, res) => {
+  serveFile(res, path.join(__dirname, 'public', 'upload.html'), 'text/html')
+})
+addHandle('/upload.html', async (req, res) => {
+  serveFile(res, path.join(__dirname, 'public', 'upload.html'), 'text/html')
+})
+addHandle('/public', async (req, res, parsedUrl) => {
+  const filePath = path.join(__dirname, parsedUrl.pathname)
+  const ext = path.extname(filePath)
+  const type =
+    ext === '.css'
+      ? 'text/css'
+      : ext === '.js'
+      ? 'application/javascript'
+      : 'text/plain'
+  serveFile(res, filePath, type)
 })
 
 function notFound(res) {
@@ -147,30 +182,9 @@ function notFound(res) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const parsedUrl = url.parse(req.url, true)
+  const parsedUrl = new URL(req.url, `http://${req.headers.host}`)
   if (handles[parsedUrl.pathname]) {
     await handles[parsedUrl.pathname](req, res, parsedUrl)
-    return
-  }
-  // Static files
-  if (parsedUrl.pathname === '/' || parsedUrl.pathname === '/upload.html') {
-    serveFile(res, path.join(__dirname, 'public', 'upload.html'), 'text/html')
-    return
-  }
-  if (parsedUrl.pathname === '/admin.html') {
-    serveFile(res, path.join(__dirname, 'public', 'admin.html'), 'text/html')
-    return
-  }
-  if (parsedUrl.pathname.startsWith('/public/')) {
-    const filePath = path.join(__dirname, parsedUrl.pathname)
-    const ext = path.extname(filePath)
-    const type =
-      ext === '.css'
-        ? 'text/css'
-        : ext === '.js'
-        ? 'application/javascript'
-        : 'text/plain'
-    serveFile(res, filePath, type)
     return
   }
   // Show usage for non-browser (curl etc)
@@ -185,13 +199,12 @@ const server = http.createServer(async (req, res) => {
     )
     return
   }
-  res.writeHead(404)
-  res.end('Not found')
+  notFound(res)
 })
 
 const PORT = process.env.PORT || 3000
 server.listen(PORT, () => {
   console.log(`Server running: http://localhost:${PORT}`)
   console.log(`Upload dir: ${uploadDirAbs}`)
-  console.log(`Admin: http://localhost:${PORT}/admin.html`)
+  console.log(`Admin: http://localhost:${PORT}/admin`)
 })
